@@ -51,12 +51,49 @@ export function DailyPlanSettings({
     );
   }, [open, profile?.daily_limit, profile?.daily_plan_lookback, profile?.category_limits]);
 
+  const distributeEvenly = (overrides?: Record<string, string>, zeroedCat?: string) => {
+    const currentLimits = overrides ?? catLimits;
+    const totalDaily = Number(limit.trim()) > 0 ? Number(limit.trim()) : suggested;
+    if (!(totalDaily > 0) || expenseCats.length <= (zeroedCat ? 1 : 0)) return;
+
+    const activeCats = expenseCats.filter((c) => {
+      if (zeroedCat && c.name === zeroedCat) return false;
+      const val = currentLimits[c.name];
+      return val !== "0";
+    });
+
+    if (activeCats.length === 0) return;
+
+    const share = Math.max(0, Math.floor(totalDaily / activeCats.length));
+    const next: Record<string, string> = { ...currentLimits };
+
+    if (zeroedCat) {
+      next[zeroedCat] = "0";
+    }
+
+    activeCats.forEach((c) => {
+      next[c.name] = String(share);
+    });
+
+    setCatLimits(next);
+  };
+
+  const handleCatChange = (catName: string, val: string) => {
+    const next = { ...catLimits, [catName]: val };
+    setCatLimits(next);
+
+    // If set to 0, increase/distribute remaining limit evenly to other categories
+    if (val.trim() === "0") {
+      distributeEvenly(next, catName);
+    }
+  };
+
   const submit = async () => {
     if (!profile?.id) return;
     const cleaned: Record<string, number> = {};
     for (const [name, value] of Object.entries(catLimits)) {
       const n = Number(value);
-      if (value.trim() && Number.isFinite(n) && n > 0) cleaned[name] = n;
+      if (value.trim() !== "" && Number.isFinite(n) && n >= 0) cleaned[name] = n;
     }
     await save.mutateAsync({
       id: profile.id,
@@ -116,14 +153,25 @@ export function DailyPlanSettings({
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Per-category limit / day
           </p>
-          <CategoryManager
-            kind="expense"
-            trigger={
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs">
-                + Add category
-              </Button>
-            }
-          />
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-[11px] font-medium cursor-pointer"
+              onClick={() => distributeEvenly()}
+            >
+              Distribute evenly
+            </Button>
+            <CategoryManager
+              kind="expense"
+              trigger={
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs">
+                  + Add
+                </Button>
+              }
+            />
+          </div>
         </div>
         {expenseCats.length === 0 ? (
           <p className="text-xs text-muted-foreground">Add a category first.</p>
@@ -140,7 +188,7 @@ export function DailyPlanSettings({
                   inputMode="decimal"
                   placeholder={String(suggestedByCategory[c.name] ?? 0)}
                   value={catLimits[c.name] ?? ""}
-                  onChange={(e) => setCatLimits({ ...catLimits, [c.name]: e.target.value })}
+                  onChange={(e) => handleCatChange(c.name, e.target.value)}
                 />
               </li>
             ))}

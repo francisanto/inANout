@@ -77,6 +77,39 @@ export function EntryDialog({
 
   const catList = (categories.data ?? []).filter((c) => c.kind === kind);
 
+  const resolveAccountIdForMethod = (method: string, currentAccountId?: string) => {
+    const list = accounts.data ?? [];
+    if (list.length === 0) return currentAccountId || "";
+
+    const m = (method || "").toLowerCase();
+    if (m.includes("upi") || m.includes("online") || m.includes("card") || m.includes("bank")) {
+      const upiAcc = list.find(
+        (a) =>
+          a.name.toLowerCase().includes("upi") ||
+          a.type.toLowerCase().includes("upi") ||
+          a.name.toLowerCase().includes("bank") ||
+          a.type.toLowerCase().includes("bank"),
+      );
+      if (upiAcc) return upiAcc.id;
+
+      const cashAcc = list.find(
+        (a) => a.name.toLowerCase().includes("cash") || a.type.toLowerCase().includes("cash"),
+      );
+      if (cashAcc) return cashAcc.id;
+    } else if (m.includes("cash")) {
+      const cashAcc = list.find(
+        (a) => a.name.toLowerCase().includes("cash") || a.type.toLowerCase().includes("cash"),
+      );
+      if (cashAcc) return cashAcc.id;
+    }
+
+    return currentAccountId || list[0]?.id || "";
+  };
+
+  const handleMethodChange = (method: string) => {
+    const resolvedAccount = resolveAccountIdForMethod(method, form.account_id);
+    setForm({ ...form, payment_method: method, account_id: resolvedAccount });
+  };
 
   const submit = async () => {
     if (!positive(form.amount)) {
@@ -91,6 +124,9 @@ export function EntryDialog({
       toast.error("Date is too far ahead.");
       return;
     }
+
+    const finalAccountId = form.account_id || resolveAccountIdForMethod(form.payment_method || "Cash");
+
     await save.mutateAsync({
       ...(existing ? { id: existing.id } : {}),
       type: kind,
@@ -99,7 +135,7 @@ export function EntryDialog({
       category: kind === "expense" ? form.category || "Other" : form.source || "Other",
       source: kind === "income" ? form.source || "Other" : null,
       payment_method: form.payment_method || null,
-      account_id: form.account_id || null,
+      account_id: finalAccountId || null,
       description: form.description || null,
       notes: form.notes || null,
       is_recurring: false,
@@ -175,7 +211,7 @@ export function EntryDialog({
         <Field label="Method">
           <Select
             value={form.payment_method}
-            onValueChange={(v) => setForm({ ...form, payment_method: v })}
+            onValueChange={handleMethodChange}
           >
             <SelectTrigger className="h-10">
               <SelectValue placeholder="Method" />

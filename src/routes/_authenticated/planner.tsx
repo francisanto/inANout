@@ -17,6 +17,7 @@ import {
 } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  addTransaction,
   useCategories,
   useCurrency,
   useDeleteRow,
@@ -76,13 +77,29 @@ function EditGoalDialog({
       toast.error("Enter a target amount greater than zero.");
       return;
     }
+    const newSaved = Number(form.saved_amount || 0);
+    const targetAmt = Number(form.target_amount);
+    const isCompleting = targetAmt > 0 && newSaved >= targetAmt && Number(goal.saved_amount || 0) < targetAmt;
+
     await save.mutateAsync({
       id: goal.id,
       name: form.name.trim() || "Goal",
-      target_amount: Number(form.target_amount),
-      saved_amount: Number(form.saved_amount || 0),
+      target_amount: targetAmt,
+      saved_amount: newSaved,
       target_date: form.target_date || null,
     });
+
+    if (isCompleting) {
+      await addTransaction({
+        type: "expense",
+        amount: Math.max(targetAmt - Number(goal.saved_amount || 0), newSaved),
+        date: toISO(new Date()),
+        category: "Savings",
+        description: `Completed savings goal: ${form.name.trim() || goal.name}`,
+      });
+      toast.success(`Savings goal '${form.name.trim() || goal.name}' marked as expense!`);
+    }
+
     onOpenChange(false);
   };
 
@@ -212,13 +229,35 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
         date: toISO(new Date()),
       } as never);
       if (cErr) throw cErr;
+
+      const { data: currentGoal } = await supabase
+        .from("savings_goals")
+        .select("target_amount, name")
+        .eq("id", goalId)
+        .single();
+      const targetAmt = Number((currentGoal as unknown as { target_amount: number })?.target_amount || 0);
+      const isCompleting = targetAmt > 0 && saved + value >= targetAmt && saved < targetAmt;
+
       const { error } = await supabase
         .from("savings_goals")
         .update({ saved_amount: saved + value } as never)
         .eq("id", goalId);
       if (error) throw error;
+
+      if (isCompleting) {
+        await addTransaction({
+          type: "expense",
+          amount: value,
+          date: toISO(new Date()),
+          category: "Savings",
+          description: `Completed savings goal: ${goalName}`,
+        });
+        toast.success(`Goal '${goalName}' fully funded and marked as expense!`);
+      } else {
+        toast.success(`Added to ${goalName}`);
+      }
+
       invalidate();
-      toast.success(`Added to ${goalName}`);
       setOpen(false);
       setAmount("");
     } catch (e) {
@@ -300,15 +339,24 @@ function PlannerPage() {
         .eq("id", goal.id);
       if (error) throw error;
 
+      // Also record as an expense transaction
+      await addTransaction({
+        type: "expense",
+        amount: remaining,
+        date: toISO(new Date()),
+        category: "Savings",
+        description: `Completed savings goal: ${goal.name}`,
+      });
+
       invalidate();
-      toast.success(`Marked goal '${goal.name}' as fully funded!`);
+      toast.success(`Marked goal '${goal.name}' as fully funded and recorded as expense!`);
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="Planner"
         description="Unified financial budget limits and savings goals"
@@ -322,7 +370,7 @@ function PlannerPage() {
       />
 
       {/* Header aggregates */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <section className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
         {activeTab === "daily-plan" ? (
           <>
             <StatCard label="Daily Limit" value={plan.dailyLimit} currency={currency} loading={plan.loading} />
@@ -355,12 +403,12 @@ function PlannerPage() {
       </section>
 
       {/* Main Tabs structure */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-muted/80 p-1 rounded-xl">
-          <TabsTrigger value="daily-plan" className="rounded-lg px-4 font-semibold text-xs py-2">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-3 sm:space-y-4">
+        <TabsList className="bg-muted/80 p-1 rounded-xl w-full sm:w-auto flex">
+          <TabsTrigger value="daily-plan" className="flex-1 sm:flex-initial rounded-lg px-2.5 sm:px-4 font-semibold text-[11px] sm:text-xs py-1.5 sm:py-2">
             Daily Plan
           </TabsTrigger>
-          <TabsTrigger value="savings-goals" className="rounded-lg px-4 font-semibold text-xs py-2">
+          <TabsTrigger value="savings-goals" className="flex-1 sm:flex-initial rounded-lg px-2.5 sm:px-4 font-semibold text-[11px] sm:text-xs py-1.5 sm:py-2">
             Savings Goals
           </TabsTrigger>
         </TabsList>
@@ -378,39 +426,39 @@ function PlannerPage() {
           ) : (
             <div className="space-y-4">
               {/* Daily Spend Plan Progress Card */}
-              <div className="card-surface p-4 bg-muted/30">
-                <div className="flex items-start justify-between gap-3 mb-4">
+              <div className="card-surface p-3 sm:p-4 bg-muted/30">
+                <div className="flex items-start justify-between gap-3 mb-2.5 sm:mb-4">
                   <div className="min-w-0">
-                    <h3 className="flex items-center gap-2 text-base font-semibold">
-                      <Gauge className="h-4.5 w-4.5 shrink-0 text-primary" /> Today's Spending Status
+                    <h3 className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-base font-semibold">
+                      <Gauge className="h-4 w-4 shrink-0 text-primary" /> Today's Spending Status
                     </h3>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-[11px] sm:text-xs text-muted-foreground">
                       {plan.isCustom
-                        ? `Custom Limit · Suggested limit was ${formatMoney(plan.suggestedLimit, currency)}/day`
-                        : `Derived from last ${plan.days} days · avg ${formatMoney(Math.round(plan.avgPerDay), currency)}/day`}
+                        ? `Custom Limit · Suggested ${formatMoney(plan.suggestedLimit, currency)}/day`
+                        : `Last ${plan.days} days · avg ${formatMoney(Math.round(plan.avgPerDay), currency)}/day`}
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-card border border-border/50 p-4 shadow-sm">
-                  <div className="flex items-end justify-between gap-3">
+                <div className="rounded-xl bg-card border border-border/50 p-3 sm:p-4 shadow-sm">
+                  <div className="flex items-end justify-between gap-2 sm:gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Limit for today
                       </p>
-                      <p className="font-display text-2xl font-bold tabular-nums">
+                      <p className="font-display text-lg sm:text-2xl font-bold tabular-nums">
                         {formatMoney(plan.dailyLimit, currency)}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Spent today</p>
-                      <p className="text-lg font-bold tabular-nums">
+                      <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground">Spent today</p>
+                      <p className="text-sm sm:text-lg font-bold tabular-nums">
                         {formatMoney(plan.todaySpent, currency)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-4">
+                  <div className="mt-2.5 sm:mt-4">
                     <ProgressBar
                       percent={plan.percentUsed}
                       tone={
@@ -422,7 +470,7 @@ function PlannerPage() {
                       }
                     />
                     <p
-                      className={`mt-2 text-xs font-semibold ${
+                      className={`mt-1.5 sm:mt-2 text-[11px] sm:text-xs font-semibold ${
                         plan.remainingToday < 0 ? "text-destructive" : "text-success"
                       }`}
                     >
@@ -434,7 +482,7 @@ function PlannerPage() {
                 </div>
 
                 {plan.topCategory && (
-                  <p className="mt-4 text-xs text-muted-foreground leading-relaxed">
+                  <p className="mt-2.5 sm:mt-4 text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
                     💡 You spend most on <span className="font-semibold text-foreground">{plan.topCategory.category}</span>{" "}
                     ({Math.round(plan.topCategory.share * 100)}% of your spending).
                   </p>
@@ -443,18 +491,18 @@ function PlannerPage() {
 
               {/* Category-wise Daily Limits list */}
               <div className="space-y-2.5">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground/80 px-1">
+                <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-muted-foreground/80 px-1">
                   Category Daily Quotas
                 </h3>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:gap-3 sm:grid-cols-2">
                   {plan.categories.map((c) => {
                     const percent = c.perDay ? Math.round((c.todaySpent / c.perDay) * 100) : 0;
                     const isOver = c.perDay > 0 && c.todaySpent > c.perDay;
                     return (
-                      <article key={c.category} className="card-surface p-4 flex flex-col justify-between">
+                      <article key={c.category} className="card-surface p-3 sm:p-4 flex flex-col justify-between">
                         <div>
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-semibold text-sm truncate">{c.category}</p>
+                            <p className="font-semibold text-xs sm:text-sm truncate">{c.category}</p>
                             <span
                               className={`text-xs font-bold rounded-full px-2 py-0.5 uppercase tracking-wide shrink-0 ${
                                 isOver

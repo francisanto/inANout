@@ -59,20 +59,21 @@ function TransactionsPage() {
     .reduce((t, r) => t + Number(r.amount), 0);
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Transactions" description="Everything in and out." />
+    <div className="space-y-4 sm:space-y-5">
+      <PageHeader
+        title="Transactions"
+        description="Everything in and out."
+        actions={<RangeFilter state={state} onChange={setState} />}
+      />
 
-      <div className="space-y-3">
-        <RangeFilter state={state} onChange={setState} />
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="pl-9"
-            placeholder="Search description, category, notes"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          className="pl-9 h-9 sm:h-10 text-sm"
+          placeholder="Search description, category, notes"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       </div>
 
       <section className="grid grid-cols-3 gap-3">

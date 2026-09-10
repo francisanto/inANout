@@ -61,36 +61,42 @@ export function TxRow({
   const inflow = isInflow(t);
   const title = t.description || t.category || TX_TYPE_LABELS[t.type] || "Entry";
   const meta = [
-    format(parseDate(t.date), "dd MMM"),
     t.description && t.category ? t.category : null,
     showType && t.type !== "expense" && t.type !== "income" ? TX_TYPE_LABELS[t.type] : null,
     t.payment_method,
   ].filter(Boolean) as string[];
 
   return (
-    <li className="flex items-center gap-3 px-3 py-3 sm:px-4">
+    <li className="flex items-center gap-3 px-3 py-2.5 sm:px-4 sm:py-3">
       <span
         className={cn(
-          "grid h-9 w-9 shrink-0 place-items-center rounded-full",
+          "grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-full",
           inflow ? "bg-success/10 text-success" : "bg-muted text-muted-foreground",
         )}
       >
         <Icon className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium leading-tight">{title}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{meta.join(" · ")}</p>
+        <p className="truncate text-xs sm:text-sm font-medium leading-tight">{title}</p>
+        {meta.length > 0 && (
+          <p className="mt-0.5 truncate text-[11px] sm:text-xs text-muted-foreground">{meta.join(" · ")}</p>
+        )}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <span
-          className={cn(
-            "text-sm font-semibold tabular-nums",
-            inflow ? "text-success" : "text-foreground",
-          )}
-        >
-          {inflow ? "+" : "−"}
-          {formatMoney(Number(t.amount), currency)}
-        </span>
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 text-right">
+        <div>
+          <span
+            className={cn(
+              "block text-xs sm:text-sm font-semibold tabular-nums",
+              inflow ? "text-success" : "text-foreground",
+            )}
+          >
+            {inflow ? "+" : "−"}
+            {formatMoney(Number(t.amount), currency)}
+          </span>
+          <span className="block text-[10px] text-muted-foreground font-medium">
+            {format(parseDate(t.date), "dd MMM")}
+          </span>
+        </div>
         {actions}
       </div>
     </li>

@@ -15,7 +15,7 @@ import {
   StatCard,
 } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
-import { useCurrency, useDeleteRow, useGoals, useInvalidateAll, useSaveRow } from "@/hooks/use-data";
+import { addTransaction, useCurrency, useDeleteRow, useGoals, useInvalidateAll, useSaveRow } from "@/hooks/use-data";
 import { dueLabel, formatMoney, pct, toISO } from "@/lib/finance";
 
 export const Route = createFileRoute("/_authenticated/savings")({
@@ -111,13 +111,34 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
         date: toISO(new Date()),
       } as never);
       if (cErr) throw cErr;
+      const { data: currentGoal } = await supabase
+        .from("savings_goals")
+        .select("target_amount, name")
+        .eq("id", goalId)
+        .single();
+      const targetAmt = Number((currentGoal as unknown as { target_amount: number })?.target_amount || 0);
+      const isCompleting = targetAmt > 0 && saved + value >= targetAmt && saved < targetAmt;
+
       const { error } = await supabase
         .from("savings_goals")
         .update({ saved_amount: saved + value } as never)
         .eq("id", goalId);
       if (error) throw error;
+
+      if (isCompleting) {
+        await addTransaction({
+          type: "expense",
+          amount: value,
+          date: toISO(new Date()),
+          category: "Savings",
+          description: `Completed savings goal: ${goalName}`,
+        });
+        toast.success(`Goal '${goalName}' fully funded and marked as expense!`);
+      } else {
+        toast.success(`Added to ${goalName}`);
+      }
+
       invalidate();
-      toast.success(`Added to ${goalName}`);
       setOpen(false);
       setAmount("");
     } catch (e) {

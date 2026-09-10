@@ -85,21 +85,21 @@ export function StatCard({
   }[tone];
 
   return (
-    <div className="card-surface p-4">
+    <div className="card-surface p-3 sm:p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-xs">
           {label}
         </p>
-        {Icon ? <Icon className={cn("h-4 w-4 shrink-0", toneClass)} /> : null}
+        {Icon ? <Icon className={cn("h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4", toneClass)} /> : null}
       </div>
       {loading ? (
-        <Skeleton className="mt-3 h-7 w-24" />
+        <Skeleton className="mt-2 h-6 w-20 sm:mt-3 sm:h-7 sm:w-24" />
       ) : (
-        <p className={cn("mt-2 font-display text-xl font-bold tabular-nums sm:text-2xl", toneClass)}>
+        <p className={cn("mt-1.5 font-display text-lg font-bold tabular-nums sm:mt-2 sm:text-2xl", toneClass)}>
           {raw ?? formatMoney(value, currency)}
         </p>
       )}
-      {hint ? <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-xs">{hint}</p> : null}
     </div>
   );
 }
