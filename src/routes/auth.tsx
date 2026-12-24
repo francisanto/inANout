@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Loader2, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/auth-client";
+import { getAuthCapabilitiesFn, getSessionFn } from "@/server/auth.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,6 +11,13 @@ import { Field } from "@/components/kit";
 import { BrandMark } from "@/components/app-shell";
 
 export const Route = createFileRoute("/auth")({
+  beforeLoad: async () => {
+    const session = await getSessionFn();
+    if (session?.user) throw redirect({ to: "/dashboard" });
+  },
+  loader: async () => {
+    return await getAuthCapabilitiesFn();
+  },
   head: () => ({
     meta: [
       { title: "Sign in — In&out finance" },
@@ -27,19 +35,20 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { googleEnabled } = Route.useLoaderData();
   const [mode, setMode] = useState("signin");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", fullName: "" });
 
   const signIn = async () => {
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { error } = await authClient.signIn.email({
       email: form.email.trim(),
       password: form.password,
     });
     setBusy(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(error.message || "Invalid email or password.");
       return;
     }
     navigate({ to: "/dashboard" });
@@ -51,34 +60,31 @@ function AuthPage() {
       return;
     }
     setBusy(true);
-    const { data, error } = await supabase.auth.signUp({
+    const { error } = await authClient.signUp.email({
       email: form.email.trim(),
       password: form.password,
-      options: {
-        emailRedirectTo: window.location.origin,
-        data: { full_name: form.fullName.trim() },
-      },
+      name: form.fullName.trim() || form.email.trim().split("@")[0] || "User",
     });
     setBusy(false);
     if (error) {
-      toast.error(error.message);
-      return;
-    }
-    if (!data.session) {
-      toast.success("Check your email to confirm your account.");
+      toast.error(error.message || "Could not create account.");
       return;
     }
     navigate({ to: "/dashboard" });
   };
 
   const google = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
+    if (!googleEnabled) {
+      toast.error("Google sign-in is not configured on this deployment yet.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await authClient.signIn.social({
       provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/dashboard`,
-      },
+      callbackURL: `${window.location.origin}/dashboard`,
     });
     if (error) {
+      setBusy(false);
       toast.error(error.message || "Google sign-in failed. Please try again.");
     }
   };
@@ -88,14 +94,17 @@ function AuthPage() {
       toast.error("Enter your email first.");
       return;
     }
-    const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
+    setBusy(true);
+    const { error } = await authClient.requestPasswordReset({
+      email: form.email.trim(),
       redirectTo: `${window.location.origin}/reset-password`,
     });
+    setBusy(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(error.message || "Unable to request password reset.");
       return;
     }
-    toast.success("Password reset link sent to your email.");
+    toast.success("If an account exists for that email, a reset link has been sent.");
   };
 
   return (
@@ -161,6 +170,7 @@ function AuthPage() {
               <button
                 type="button"
                 onClick={() => void forgot()}
+                disabled={busy}
                 className="text-xs font-medium text-primary hover:underline"
               >
                 Forgot your password?
@@ -209,9 +219,20 @@ function AuthPage() {
             <span className="text-xs uppercase tracking-wide text-muted-foreground">or</span>
             <span className="h-px flex-1 bg-border" />
           </div>
-          <Button variant="outline" className="w-full" onClick={() => void google()}>
+          <Button
+            variant="outline"
+            className="w-full"
+            disabled={busy || !googleEnabled}
+            onClick={() => void google()}
+          >
             Continue with Google
           </Button>
+          {!googleEnabled ? (
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Google OAuth is unavailable until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are
+              configured.
+            </p>
+          ) : null}
         </div>
       </div>
     </div>

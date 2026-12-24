@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/kit";
 import { BrandMark } from "@/components/app-shell";
 
 export const Route = createFileRoute("/reset-password")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    token: typeof search["token"] === "string" ? search["token"] : undefined,
+    error: typeof search["error"] === "string" ? search["error"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Reset password — In&out" },
@@ -21,11 +25,16 @@ export const Route = createFileRoute("/reset-password")({
 
 function ResetPassword() {
   const navigate = useNavigate();
+  const { token, error: linkError } = Route.useSearch();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
+    if (!token) {
+      toast.error("Reset link is missing or expired. Request a new password reset.");
+      return;
+    }
     if (password.length < 6) {
       toast.error("Password must be at least 6 characters.");
       return;
@@ -35,14 +44,17 @@ function ResetPassword() {
       return;
     }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await authClient.resetPassword({
+      newPassword: password,
+      token,
+    });
     setBusy(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(error.message || "Could not update password.");
       return;
     }
-    toast.success("Password updated");
-    navigate({ to: "/dashboard" });
+    toast.success("Password updated. Please sign in.");
+    navigate({ to: "/auth" });
   };
 
   return (
@@ -51,7 +63,9 @@ function ResetPassword() {
         <BrandMark className="text-xl" />
         <h1 className="mt-6 text-xl font-bold">Set a new password</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Open this page from the reset link in your email.
+          {linkError
+            ? "This reset link is invalid or expired."
+            : "Open this page from the reset link in your email."}
         </p>
         <form
           className="mt-6 space-y-4"
@@ -61,12 +75,22 @@ function ResetPassword() {
           }}
         >
           <Field label="New password">
-            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
           </Field>
           <Field label="Confirm password">
-            <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+            <Input
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              required
+            />
           </Field>
-          <Button type="submit" className="w-full" disabled={busy}>
+          <Button type="submit" className="w-full" disabled={busy || !token}>
             Update password
           </Button>
         </form>
