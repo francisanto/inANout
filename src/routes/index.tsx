@@ -1,11 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
+import { getSessionFn } from "@/server/auth.functions";
 
 export const Route = createFileRoute("/")({
-  ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getSession();
-    throw redirect({ to: data.session?.user ? "/dashboard" : "/auth" });
+    const session = await getSessionFn();
+    throw redirect({ to: session?.user ? "/dashboard" : "/auth" });
   },
   component: () => null,
 });
