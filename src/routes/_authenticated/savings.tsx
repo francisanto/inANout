@@ -14,10 +14,7 @@ import {
   ProgressBar,
   StatCard,
 } from "@/components/kit";
-import { supabase } from "@/integrations/supabase/client";
 import {
-  addTransaction,
-  getCurrentUserId,
   useCurrency,
   useDeleteRow,
   useGoals,
@@ -25,6 +22,7 @@ import {
   useSaveRow,
 } from "@/hooks/use-data";
 import { dueLabel, formatMoney, pct, toISO } from "@/lib/finance";
+import { contributeToGoalFn } from "@/server/finance.functions";
 
 export const Route = createFileRoute("/_authenticated/savings")({
   head: () => ({
@@ -125,39 +123,14 @@ function ContributeDialog({
     }
     setBusy(true);
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) throw new Error("You must be signed in.");
-      const { error: cErr } = await supabase.from("savings_contributions").insert({
-        user_id: userId,
-        goal_id: goalId,
-        amount: value,
-        date: toISO(new Date()),
-      } as never);
-      if (cErr) throw cErr;
-      const { data: currentGoal } = await supabase
-        .from("savings_goals")
-        .select("target_amount, name")
-        .eq("id", goalId)
-        .single();
-      const targetAmt = Number(
-        (currentGoal as unknown as { target_amount: number })?.target_amount || 0,
-      );
-      const isCompleting = targetAmt > 0 && saved + value >= targetAmt && saved < targetAmt;
-
-      const { error } = await supabase
-        .from("savings_goals")
-        .update({ saved_amount: saved + value } as never)
-        .eq("id", goalId);
-      if (error) throw error;
-
-      if (isCompleting) {
-        await addTransaction({
-          type: "expense",
+      const res = await contributeToGoalFn({
+        data: {
+          goal_id: goalId,
           amount: value,
           date: toISO(new Date()),
-          category: "Savings",
-          description: `Completed savings goal: ${goalName}`,
-        });
+        },
+      });
+      if (res.completed) {
         toast.success(`Goal '${goalName}' fully funded and marked as expense!`);
       } else {
         toast.success(`Added to ${goalName}`);

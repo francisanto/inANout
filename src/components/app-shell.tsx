@@ -4,7 +4,6 @@ import {
   CreditCard,
   Gauge,
   LayoutDashboard,
-
   ListOrdered,
   LogOut,
   Menu,
@@ -17,7 +16,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -43,16 +42,19 @@ export const NAV_ITEMS = [
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
-const MOBILE_TAB_PATHS = new Set(["/dashboard", "/expenses", "/transactions", "/debts", "/settings"]);
+const MOBILE_TAB_PATHS = new Set([
+  "/dashboard",
+  "/expenses",
+  "/transactions",
+  "/debts",
+  "/settings",
+]);
 
 /** Pages reachable from the mobile “More” screen (not in the bottom tab bar). */
-export const MOBILE_MORE_ITEMS = NAV_ITEMS.filter(
-  (item) => !MOBILE_TAB_PATHS.has(item.to),
-);
+export const MOBILE_MORE_ITEMS = NAV_ITEMS.filter((item) => !MOBILE_TAB_PATHS.has(item.to));
 
 /** Sidebar items for the mobile drawer: hides pages already in the bottom bar. */
 const MOBILE_SHEET_ITEMS = NAV_ITEMS.filter((item) => item.to !== "/settings");
-
 
 const MOBILE_ITEMS = [
   { to: "/dashboard", label: "Home", icon: LayoutDashboard },
@@ -76,7 +78,7 @@ function useSignOut() {
   return async () => {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    await authClient.signOut();
     navigate({ to: "/auth", replace: true });
   };
 }
@@ -118,7 +120,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </ScrollArea>
         <div className="border-t border-sidebar-border p-3">
-          <Button variant="ghost" className="w-full justify-start gap-3 text-sidebar-foreground/80" onClick={signOut}>
+          <Button
+            variant="ghost"
+            className="w-full justify-start gap-3 text-sidebar-foreground/80"
+            onClick={signOut}
+          >
             <LogOut className="h-4 w-4" /> Sign out
           </Button>
         </div>
@@ -144,7 +150,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ScrollArea className="flex-1 px-3 py-4">
                   <nav className="space-y-1">
                     {MOBILE_SHEET_ITEMS.map((item) => {
-
                       const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
                       return (
                         <SheetClose asChild key={item.to}>
@@ -178,7 +183,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <LogOut className="h-4 w-4" />
           </Button>
         </header>
-        <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12">
+          {children}
+        </main>
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur lg:hidden">

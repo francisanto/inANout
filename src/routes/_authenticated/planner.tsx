@@ -15,21 +15,17 @@ import {
   ProgressBar,
   StatCard,
 } from "@/components/kit";
-import { supabase } from "@/integrations/supabase/client";
 import {
-  addTransaction,
-  getCurrentUserId,
-  useCategories,
   useCurrency,
   useDeleteRow,
   useGoals,
   useInvalidateAll,
   useSaveRow,
-  useTransactions,
 } from "@/hooks/use-data";
 import { useDailyPlan } from "@/hooks/use-daily-plan";
 import { DailyPlanSettings } from "@/components/daily-plan";
 import { dueLabel, formatMoney, pct, toISO } from "@/lib/finance";
+import { contributeToGoalFn, saveRowFn } from "@/server/finance.functions";
 import type { SavingsGoal } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/planner")({
@@ -95,12 +91,17 @@ function EditGoalDialog({
     });
 
     if (isCompleting) {
-      await addTransaction({
-        type: "expense",
-        amount: Math.max(targetAmt - Number(goal.saved_amount || 0), newSaved),
-        date: toISO(new Date()),
-        category: "Savings",
-        description: `Completed savings goal: ${form.name.trim() || goal.name}`,
+      await saveRowFn({
+        data: {
+          table: "transactions",
+          values: {
+            type: "expense",
+            amount: Math.max(targetAmt - Number(goal.saved_amount || 0), newSaved),
+            date: toISO(new Date()),
+            category: "Savings",
+            description: `Completed savings goal: ${form.name.trim() || goal.name}`,
+          },
+        },
       });
       toast.success(`Savings goal '${form.name.trim() || goal.name}' marked as expense!`);
     }
@@ -241,40 +242,14 @@ function ContributeDialog({
     }
     setBusy(true);
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) throw new Error("You must be signed in.");
-      const { error: cErr } = await supabase.from("savings_contributions").insert({
-        user_id: userId,
-        goal_id: goalId,
-        amount: value,
-        date: toISO(new Date()),
-      } as never);
-      if (cErr) throw cErr;
-
-      const { data: currentGoal } = await supabase
-        .from("savings_goals")
-        .select("target_amount, name")
-        .eq("id", goalId)
-        .single();
-      const targetAmt = Number(
-        (currentGoal as unknown as { target_amount: number })?.target_amount || 0,
-      );
-      const isCompleting = targetAmt > 0 && saved + value >= targetAmt && saved < targetAmt;
-
-      const { error } = await supabase
-        .from("savings_goals")
-        .update({ saved_amount: saved + value } as never)
-        .eq("id", goalId);
-      if (error) throw error;
-
-      if (isCompleting) {
-        await addTransaction({
-          type: "expense",
+      const res = await contributeToGoalFn({
+        data: {
+          goal_id: goalId,
           amount: value,
           date: toISO(new Date()),
-          category: "Savings",
-          description: `Completed savings goal: ${goalName}`,
-        });
+        },
+      });
+      if (res.completed) {
         toast.success(`Goal '${goalName}' fully funded and marked as expense!`);
       } else {
         toast.success(`Added to ${goalName}`);
@@ -350,32 +325,12 @@ function PlannerPage() {
     }
 
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) throw new Error("You must be signed in.");
-
-      // Add contribution transaction
-      const { error: cErr } = await supabase.from("savings_contributions").insert({
-        user_id: userId,
-        goal_id: goal.id,
-        amount: remaining,
-        date: toISO(new Date()),
-      } as never);
-      if (cErr) throw cErr;
-
-      // Update goal
-      const { error } = await supabase
-        .from("savings_goals")
-        .update({ saved_amount: goal.target_amount } as never)
-        .eq("id", goal.id);
-      if (error) throw error;
-
-      // Also record as an expense transaction
-      await addTransaction({
-        type: "expense",
-        amount: remaining,
-        date: toISO(new Date()),
-        category: "Savings",
-        description: `Completed savings goal: ${goal.name}`,
+      await contributeToGoalFn({
+        data: {
+          goal_id: goal.id,
+          date: toISO(new Date()),
+          markFull: true,
+        },
       });
 
       invalidate();

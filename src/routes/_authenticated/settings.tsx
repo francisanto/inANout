@@ -1,6 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Bell, CreditCard, LogOut, Pencil, Plus, Share, Trash2, User, Wallet, X } from "lucide-react";
+import {
+  Bell,
+  CreditCard,
+  LogOut,
+  Pencil,
+  Plus,
+  Share,
+  Trash2,
+  User,
+  Wallet,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,7 +33,8 @@ import {
   LoadingBlock,
   PageHeader,
 } from "@/components/kit";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/auth-client";
+import { saveRowFn } from "@/server/finance.functions";
 import {
   useAccounts,
   useCurrency,
@@ -41,9 +53,15 @@ export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
       { title: "Settings — In&out" },
-      { name: "description", content: "Manage your profile, salary schedule, accounts and reminders." },
+      {
+        name: "description",
+        content: "Manage your profile, salary schedule, accounts and reminders.",
+      },
       { property: "og:title", content: "Settings — In&out" },
-      { property: "og:description", content: "Profile, salary automation, accounts and reminders." },
+      {
+        property: "og:description",
+        content: "Profile, salary automation, accounts and reminders.",
+      },
     ],
   }),
   component: SettingsPage,
@@ -121,17 +139,19 @@ function ProfileDialog() {
     }
     setBusy(true);
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          full_name: form.full_name.trim() || null,
-          currency: form.currency,
-          salary_amount: form.salary_amount ? Number(form.salary_amount) : 0,
-          salary_day: day,
-          salary_account_id: form.salary_account_id || null,
-        } as never)
-        .eq("id", profile.id);
-      if (error) throw error;
+      await saveRowFn({
+        data: {
+          table: "profiles",
+          values: {
+            id: profile.id,
+            full_name: form.full_name.trim() || null,
+            currency: form.currency,
+            salary_amount: form.salary_amount ? Number(form.salary_amount) : 0,
+            salary_day: day,
+            salary_account_id: form.salary_account_id || null,
+          },
+        },
+      });
       invalidate();
       toast.success("Profile updated");
       setOpen(false);
@@ -447,7 +467,11 @@ function AccountsCard() {
       {accounts.isLoading ? (
         <LoadingBlock rows={2} />
       ) : rows.length === 0 ? (
-        <EmptyState title="No accounts" description="Add cash, bank or UPI accounts." icon={Wallet} />
+        <EmptyState
+          title="No accounts"
+          description="Add cash, bank or UPI accounts."
+          icon={Wallet}
+        />
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((a) => (
@@ -455,7 +479,8 @@ function AccountsCard() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{a.name}</p>
                 <p className="text-xs capitalize text-muted-foreground">
-                  {a.type.replace("_", " ")} · opening {formatMoney(Number(a.opening_balance), currency)}
+                  {a.type.replace("_", " ")} · opening{" "}
+                  {formatMoney(Number(a.opening_balance), currency)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -534,7 +559,8 @@ function InstallAppCard() {
           ) : null}
           {!installed && !deferred ? (
             <p className={cn("mt-3 text-xs text-muted-foreground")}>
-              On iPhone: tap Share in Safari, then “Add to Home Screen”. On Android: use the browser menu or the Install button when it appears.
+              On iPhone: tap Share in Safari, then “Add to Home Screen”. On Android: use the browser
+              menu or the Install button when it appears.
             </p>
           ) : null}
         </div>
@@ -556,7 +582,7 @@ function SettingsPage() {
   const signOut = async () => {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    await authClient.signOut();
     navigate({ to: "/auth", replace: true });
   };
 
@@ -574,7 +600,9 @@ function SettingsPage() {
               icon={User}
               title={profile?.full_name || "Your profile"}
               subtitle={`${profile?.currency ?? "INR"} · salary ${
-                profile?.salary_amount ? formatMoney(Number(profile.salary_amount), profile.currency) : "not set"
+                profile?.salary_amount
+                  ? formatMoney(Number(profile.salary_amount), profile.currency)
+                  : "not set"
               }${profile?.salary_day ? ` on day ${profile.salary_day}` : ""}`}
               action={<ProfileDialog />}
             />

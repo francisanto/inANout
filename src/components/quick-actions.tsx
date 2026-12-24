@@ -13,9 +13,6 @@ import {
 } from "@/components/ui/select";
 import { Field, FormDialog } from "@/components/kit";
 import {
-  addTransaction,
-  ensurePerson,
-  getCurrentUserId,
   useAccounts,
   useCategories,
   useDebts,
@@ -24,7 +21,12 @@ import {
   useSaveRow,
 } from "@/hooks/use-data";
 import { toISO } from "@/lib/finance";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  createBorrowingFn,
+  createLendingFn,
+  recordDebtPaymentFn,
+  settleFlowFn,
+} from "@/server/finance.functions";
 import type { Transaction } from "@/lib/types";
 
 const today = () => toISO(new Date());
@@ -296,31 +298,14 @@ export function BorrowDialog({ trigger }: { trigger?: React.ReactNode }) {
     }
     setSaving(true);
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) throw new Error("Sign in first.");
-      const personId = await ensurePerson(form.person_name);
-      const { data, error } = await supabase
-        .from("borrowings")
-        .insert({
-          user_id: userId,
-          person_id: personId,
+      await createBorrowingFn({
+        data: {
           person_name: form.person_name.trim(),
           amount: Number(form.amount),
           date: form.date,
           due_date: form.due_date || null,
           notes: form.notes || null,
-        } as never)
-        .select("id")
-        .single();
-      if (error) throw error;
-      await addTransaction({
-        type: "borrowed",
-        amount: Number(form.amount),
-        date: form.date,
-        category: "Borrowed",
-        description: `Borrowed from ${form.person_name.trim()}`,
-        person_id: personId,
-        borrowing_id: (data as { id: string }).id,
+        },
       });
       invalidate();
       toast.success("Borrowing recorded");
@@ -431,31 +416,14 @@ export function LendDialog({ trigger }: { trigger?: React.ReactNode }) {
     }
     setSaving(true);
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) throw new Error("Sign in first.");
-      const personId = await ensurePerson(form.person_name);
-      const { data, error } = await supabase
-        .from("lendings")
-        .insert({
-          user_id: userId,
-          person_id: personId,
+      await createLendingFn({
+        data: {
           person_name: form.person_name.trim(),
           amount: Number(form.amount),
           date: form.date,
           expected_return_date: form.expected_return_date || null,
           notes: form.notes || null,
-        } as never)
-        .select("id")
-        .single();
-      if (error) throw error;
-      await addTransaction({
-        type: "lending",
-        amount: Number(form.amount),
-        date: form.date,
-        category: "Lent",
-        description: `Lent to ${form.person_name.trim()}`,
-        person_id: personId,
-        lending_id: (data as { id: string }).id,
+        },
       });
       invalidate();
       toast.success("Lending recorded");
@@ -580,28 +548,13 @@ export function SettleDialog({
     }
     setSaving(true);
     try {
-      const table = kind === "borrowing" ? "borrowings" : "lendings";
-      const column = kind === "borrowing" ? "amount_repaid" : "amount_received";
-      const { data: current, error: readError } = await supabase
-        .from(table)
-        .select("*")
-        .eq("id", recordId)
-        .single();
-      if (readError) throw readError;
-      const settled = Number((current as unknown as Record<string, number>)[column] ?? 0) + value;
-      const { error } = await supabase
-        .from(table)
-        .update({ [column]: settled } as never)
-        .eq("id", recordId);
-      if (error) throw error;
-      await addTransaction({
-        type: "repayment",
-        amount: value,
-        date,
-        category: kind === "borrowing" ? "Borrowing repaid" : "Lending received",
-        description:
-          kind === "borrowing" ? `Repaid ${personName}` : `Received back from ${personName}`,
-        ...(kind === "borrowing" ? { borrowing_id: recordId } : { lending_id: recordId }),
+      await settleFlowFn({
+        data: {
+          kind,
+          recordId,
+          amount: value,
+          date,
+        },
       });
       invalidate();
       toast.success("Payment recorded");
@@ -697,29 +650,14 @@ export function DebtPaymentDialog({
     }
     setSaving(true);
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) throw new Error("Sign in first.");
-      const { error } = await supabase.from("debt_payments").insert({
-        user_id: userId,
-        debt_id: form.debt_id,
-        amount: value,
-        date: form.date,
-        notes: form.notes || null,
-      } as never);
-      if (error) throw error;
-      const { error: updateError } = await supabase
-        .from("debts")
-        .update({ paid_amount: Number(debt.paid_amount) + value } as never)
-        .eq("id", form.debt_id);
-      if (updateError) throw updateError;
-      await addTransaction({
-        type: "debt_payment",
-        amount: value,
-        date: form.date,
-        category: "Debt payment",
-        description: `Payment for ${debt.name}`,
-        account_id: form.account_id || null,
-        debt_id: form.debt_id,
+      await recordDebtPaymentFn({
+        data: {
+          debt_id: form.debt_id,
+          amount: value,
+          date: form.date,
+          account_id: form.account_id || null,
+          notes: form.notes || null,
+        },
       });
       invalidate();
       toast.success("Payment recorded");
