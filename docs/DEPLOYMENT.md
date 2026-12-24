@@ -38,30 +38,7 @@ Never prefix private secrets with `VITE_`.
    - `https://<your-production-domain>/api/auth/callback/google`
 6. Copy the **Client ID** and **Client Secret** into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` and Vercel Environment Variables.
 
-## 4. Migrating Existing Supabase Data (Optional, Non-Destructive)
-
-If you have existing rows in Supabase PostgreSQL:
-
-1. Run a **dry run** first (reads Supabase, writes nothing to MongoDB):
-   ```bash
-   SUPABASE_URL="https://<project>.supabase.co" \
-   SUPABASE_SERVICE_ROLE_KEY="<service-role-key>" \
-   MONGODB_URI="<mongodb-uri>" \
-   npx tsx scripts/migrate-supabase-to-mongodb.ts --dry-run
-   ```
-2. Run the **idempotent migration**:
-   ```bash
-   SUPABASE_URL="https://<project>.supabase.co" \
-   SUPABASE_SERVICE_ROLE_KEY="<service-role-key>" \
-   MONGODB_URI="<mongodb-uri>" \
-   npx tsx scripts/migrate-supabase-to-mongodb.ts
-   ```
-3. **Existing Supabase Auth users**:
-   - Supabase does not expose user password hashes over REST APIs.
-   - Migrated email/password users should use **Forgot your password?** on `/auth` to set a new password in Better Auth.
-   - Users signing in via Google OAuth with an email-verified Google account will be handled by Better Auth's account linking (`requireLocalEmailVerified: true` prevents unverified pre-hijacking).
-
-## 5. Vercel Deployment Checklist
+## 4. Vercel Deployment Checklist
 
 - **Branch**: `main`
 - **Root Directory**: `./` (repository root)
