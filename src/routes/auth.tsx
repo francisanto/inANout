@@ -15,7 +15,8 @@ export const Route = createFileRoute("/auth")({
       { title: "Sign in — In&out finance" },
       {
         name: "description",
-        content: "Sign in or create your In&out account to track income, expenses, budgets and debts.",
+        content:
+          "Sign in or create your In&out account to track income, expenses, budgets and debts.",
       },
       { property: "og:title", content: "Sign in — In&out finance" },
       { property: "og:description", content: "Your private personal finance dashboard." },
@@ -106,8 +107,8 @@ function AuthPage() {
             Every rupee in, every rupee out — accounted for.
           </h1>
           <p className="mt-4 max-w-sm text-sm text-sidebar-foreground/70">
-            Budgets, borrowings, lending, EMIs and savings goals, calculated live
-            from your own records.
+            Budgets, borrowings, lending, EMIs and savings goals, calculated live from your own
+            records.
           </p>
         </div>
         <p className="text-xs text-sidebar-foreground/50">
