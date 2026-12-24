@@ -15,6 +15,7 @@ import { Field, FormDialog } from "@/components/kit";
 import {
   addTransaction,
   ensurePerson,
+  getCurrentUserId,
   useAccounts,
   useCategories,
   useDebts,
@@ -296,13 +297,13 @@ export function BorrowDialog({ trigger }: { trigger?: React.ReactNode }) {
     }
     setSaving(true);
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Sign in first.");
+      const userId = await getCurrentUserId();
+      if (!userId) throw new Error("Sign in first.");
       const personId = await ensurePerson(form.person_name);
       const { data, error } = await supabase
         .from("borrowings")
         .insert({
-          user_id: auth.user.id,
+          user_id: userId,
           person_id: personId,
           person_name: form.person_name.trim(),
           amount: Number(form.amount),
@@ -431,13 +432,13 @@ export function LendDialog({ trigger }: { trigger?: React.ReactNode }) {
     }
     setSaving(true);
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Sign in first.");
+      const userId = await getCurrentUserId();
+      if (!userId) throw new Error("Sign in first.");
       const personId = await ensurePerson(form.person_name);
       const { data, error } = await supabase
         .from("lendings")
         .insert({
-          user_id: auth.user.id,
+          user_id: userId,
           person_id: personId,
           person_name: form.person_name.trim(),
           amount: Number(form.amount),
@@ -685,10 +686,10 @@ export function DebtPaymentDialog({
     }
     setSaving(true);
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Sign in first.");
+      const userId = await getCurrentUserId();
+      if (!userId) throw new Error("Sign in first.");
       const { error } = await supabase.from("debt_payments").insert({
-        user_id: auth.user.id,
+        user_id: userId,
         debt_id: form.debt_id,
         amount: value,
         date: form.date,

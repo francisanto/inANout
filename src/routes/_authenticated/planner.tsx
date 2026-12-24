@@ -18,6 +18,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import {
   addTransaction,
+  getCurrentUserId,
   useCategories,
   useCurrency,
   useDeleteRow,
@@ -220,10 +221,10 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
     }
     setBusy(true);
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("You must be signed in.");
+      const userId = await getCurrentUserId();
+      if (!userId) throw new Error("You must be signed in.");
       const { error: cErr } = await supabase.from("savings_contributions").insert({
-        user_id: auth.user.id,
+        user_id: userId,
         goal_id: goalId,
         amount: value,
         date: toISO(new Date()),
@@ -320,12 +321,12 @@ function PlannerPage() {
     }
 
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("You must be signed in.");
+      const userId = await getCurrentUserId();
+      if (!userId) throw new Error("You must be signed in.");
 
       // Add contribution transaction
       const { error: cErr } = await supabase.from("savings_contributions").insert({
-        user_id: auth.user.id,
+        user_id: userId,
         goal_id: goal.id,
         amount: remaining,
         date: toISO(new Date()),

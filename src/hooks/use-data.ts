@@ -47,11 +47,16 @@ async function fetchRows<T>(table: TableName, order?: { column: string; asc?: bo
   return (data ?? []) as unknown as T[];
 }
 
+export async function getCurrentUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user?.id ?? null;
+}
+
 function useRows<T>(table: TableName, order?: { column: string; asc?: boolean }) {
   return useQuery({
     queryKey: ["data", table],
     queryFn: () => fetchRows<T>(table, order),
-    staleTime: 15_000,
+    staleTime: 60_000,
   });
 }
 
@@ -74,13 +79,14 @@ export const useReminders = () => useRows<Reminder>("reminders", { column: "type
 export function useProfile() {
   return useQuery({
     queryKey: ["data", "profiles"],
+    staleTime: 5 * 60_000,
     queryFn: async (): Promise<Profile | null> => {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) return null;
+      const userId = await getCurrentUserId();
+      if (!userId) return null;
       const { data, error } = await supabase
         .from("profiles")
         .select("*")
-        .eq("id", auth.user.id)
+        .eq("id", userId)
         .maybeSingle();
       if (error) throw error;
       return (data as unknown as Profile) ?? null;
@@ -116,11 +122,11 @@ export function useSaveRow(table: TableName, successMessage = "Saved") {
         if (error) throw error;
         return id;
       }
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("You must be signed in.");
+      const userId = await getCurrentUserId();
+      if (!userId) throw new Error("You must be signed in.");
       const { data, error } = await supabase
         .from(table)
-        .insert({ ...rest, user_id: auth.user.id } as never)
+        .insert({ ...rest, user_id: userId } as never)
         .select("id")
         .single();
       if (error) throw error;
@@ -153,8 +159,8 @@ export function useDeleteRow(table: TableName, successMessage = "Deleted") {
 export async function ensurePerson(name: string): Promise<string | null> {
   const trimmed = name.trim();
   if (!trimmed) return null;
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const userId = await getCurrentUserId();
+  if (!userId) return null;
   const { data: existing } = await supabase
     .from("people")
     .select("id")
@@ -163,7 +169,7 @@ export async function ensurePerson(name: string): Promise<string | null> {
   if (existing) return (existing as { id: string }).id;
   const { data, error } = await supabase
     .from("people")
-    .insert({ name: trimmed, user_id: auth.user.id } as never)
+    .insert({ name: trimmed, user_id: userId } as never)
     .select("id")
     .single();
   if (error) return null;
@@ -172,11 +178,11 @@ export async function ensurePerson(name: string): Promise<string | null> {
 
 /** Records a ledger transaction directly (used by settlement flows). */
 export async function addTransaction(values: AnyRow) {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error("You must be signed in.");
+  const userId = await getCurrentUserId();
+  if (!userId) throw new Error("You must be signed in.");
   const { error } = await supabase
     .from("transactions")
-    .insert({ ...values, user_id: auth.user.id } as never);
+    .insert({ ...values, user_id: userId } as never);
   if (error) throw error;
 }
 
