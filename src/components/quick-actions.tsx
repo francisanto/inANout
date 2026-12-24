@@ -69,7 +69,6 @@ export function EntryDialog({
   const [form, setForm] = useState(blank);
   const [showNotes, setShowNotes] = useState(false);
 
-
   const setOpen = (next: boolean) => {
     if (!next) setForm(blank());
     if (onOpenChange) onOpenChange(next);
@@ -126,7 +125,8 @@ export function EntryDialog({
       return;
     }
 
-    const finalAccountId = form.account_id || resolveAccountIdForMethod(form.payment_method || "Cash");
+    const finalAccountId =
+      form.account_id || resolveAccountIdForMethod(form.payment_method || "Cash");
 
     await save.mutateAsync({
       ...(existing ? { id: existing.id } : {}),
@@ -210,10 +210,7 @@ export function EntryDialog({
           </Field>
         )}
         <Field label="Method">
-          <Select
-            value={form.payment_method}
-            onValueChange={handleMethodChange}
-          >
+          <Select value={form.payment_method} onValueChange={handleMethodChange}>
             <SelectTrigger className="h-10">
               <SelectValue placeholder="Method" />
             </SelectTrigger>
@@ -227,7 +224,10 @@ export function EntryDialog({
           </Select>
         </Field>
         <Field label="Account">
-          <Select value={form.account_id} onValueChange={(v) => setForm({ ...form, account_id: v })}>
+          <Select
+            value={form.account_id}
+            onValueChange={(v) => setForm({ ...form, account_id: v })}
+          >
             <SelectTrigger className="h-10">
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
@@ -270,7 +270,6 @@ export function EntryDialog({
     </FormDialog>
   );
 }
-
 
 /** Borrowed money (I owe someone) */
 export function BorrowDialog({ trigger }: { trigger?: React.ReactNode }) {
@@ -476,7 +475,13 @@ export function LendDialog({ trigger }: { trigger?: React.ReactNode }) {
       onOpenChange={(next) => {
         setOpen(next);
         if (!next)
-          setForm({ person_name: "", amount: "", date: today(), expected_return_date: "", notes: "" });
+          setForm({
+            person_name: "",
+            amount: "",
+            date: today(),
+            expected_return_date: "",
+            notes: "",
+          });
       }}
       compact
       title="Lent money"
@@ -658,7 +663,13 @@ export function DebtPaymentDialog({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const invalidate = useInvalidateAll();
-  const blank = () => ({ debt_id: debtId ?? "", amount: "", date: today(), account_id: "", notes: "" });
+  const blank = () => ({
+    debt_id: debtId ?? "",
+    amount: "",
+    date: today(),
+    account_id: "",
+    notes: "",
+  });
   const [form, setForm] = useState(blank);
   const openDebts = (debts.data ?? []).filter(
     (d) => d.id === form.debt_id || Number(d.total_amount) - Number(d.paid_amount) > 0,
@@ -750,7 +761,9 @@ export function DebtPaymentDialog({
               {openDebts.map((d) => (
                 <SelectItem key={d.id} value={d.id}>
                   {d.name} · left{" "}
-                  {Math.max(Number(d.total_amount) - Number(d.paid_amount), 0).toLocaleString("en-IN")}
+                  {Math.max(Number(d.total_amount) - Number(d.paid_amount), 0).toLocaleString(
+                    "en-IN",
+                  )}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -795,12 +808,15 @@ export function DebtPaymentDialog({
         </Field>
       </div>
       <Field label="Notes">
-        <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} />
+        <Textarea
+          value={form.notes}
+          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+          rows={2}
+        />
       </Field>
     </FormDialog>
   );
 }
-
 
 export function QuickActions() {
   return (

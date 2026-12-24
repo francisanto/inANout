@@ -39,7 +39,10 @@ export type TableName =
   | "savings_contributions"
   | "reminders";
 
-async function fetchRows<T>(table: TableName, order?: { column: string; asc?: boolean }): Promise<T[]> {
+async function fetchRows<T>(
+  table: TableName,
+  order?: { column: string; asc?: boolean },
+): Promise<T[]> {
   let q = supabase.from(table).select("*");
   if (order) q = q.order(order.column, { ascending: order.asc ?? false });
   const { data, error } = await q;
@@ -106,7 +109,6 @@ export function usePaymentMethods(): string[] {
   return list.length ? list : [...PAYMENT_METHODS];
 }
 
-
 function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["data"] });
 }
@@ -118,7 +120,10 @@ export function useSaveRow(table: TableName, successMessage = "Saved") {
     mutationFn: async (values: AnyRow & { id?: string }) => {
       const { id, ...rest } = values;
       if (id) {
-        const { error } = await supabase.from(table).update(rest as never).eq("id", id);
+        const { error } = await supabase
+          .from(table)
+          .update(rest as never)
+          .eq("id", id);
         if (error) throw error;
         return id;
       }

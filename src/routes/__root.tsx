@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -35,7 +36,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
 
@@ -74,7 +75,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
+      {
+        name: "viewport",
+        content:
+          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+      },
       { title: "In&out" },
       { name: "theme-color", content: "#6366f1" },
       { name: "mobile-web-app-capable", content: "yes" },
@@ -89,12 +94,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "In&out" },
       {
         property: "og:description",
-        content: "Track income, expenses, budgets, borrowings, lending, debts and savings goals in one private dashboard.",
+        content:
+          "Track income, expenses, budgets, borrowings, lending, debts and savings goals in one private dashboard.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "In&out" },
-      { name: "twitter:description", content: "Track income, expenses, budgets, borrowings, lending, debts and savings goals in one private dashboard." },
+      {
+        name: "twitter:description",
+        content:
+          "Track income, expenses, budgets, borrowings, lending, debts and savings goals in one private dashboard.",
+      },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -104,7 +114,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       ...(import.meta.env["VITE_SUPABASE_URL"]
-        ? [{ rel: "preconnect", href: import.meta.env["VITE_SUPABASE_URL"] as string, crossOrigin: "anonymous" as const }]
+        ? [
+            {
+              rel: "preconnect",
+              href: import.meta.env["VITE_SUPABASE_URL"] as string,
+              crossOrigin: "anonymous" as const,
+            },
+          ]
         : []),
       {
         rel: "stylesheet",

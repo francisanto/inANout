@@ -15,14 +15,25 @@ import {
   StatCard,
 } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
-import { addTransaction, getCurrentUserId, useCurrency, useDeleteRow, useGoals, useInvalidateAll, useSaveRow } from "@/hooks/use-data";
+import {
+  addTransaction,
+  getCurrentUserId,
+  useCurrency,
+  useDeleteRow,
+  useGoals,
+  useInvalidateAll,
+  useSaveRow,
+} from "@/hooks/use-data";
 import { dueLabel, formatMoney, pct, toISO } from "@/lib/finance";
 
 export const Route = createFileRoute("/_authenticated/savings")({
   head: () => ({
     meta: [
       { title: "Savings — In&out" },
-      { name: "description", content: "Set savings goals and track how close you are to each one." },
+      {
+        name: "description",
+        content: "Set savings goals and track how close you are to each one.",
+      },
       { property: "og:title", content: "Savings — In&out" },
       { property: "og:description", content: "Savings goals with progress tracking." },
     ],
@@ -64,7 +75,11 @@ function GoalForm() {
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name">
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <Input
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            required
+          />
         </Field>
         <Field label="Target amount">
           <Input
@@ -88,7 +103,15 @@ function GoalForm() {
   );
 }
 
-function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalName: string; saved: number }) {
+function ContributeDialog({
+  goalId,
+  goalName,
+  saved,
+}: {
+  goalId: string;
+  goalName: string;
+  saved: number;
+}) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,7 +139,9 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
         .select("target_amount, name")
         .eq("id", goalId)
         .single();
-      const targetAmt = Number((currentGoal as unknown as { target_amount: number })?.target_amount || 0);
+      const targetAmt = Number(
+        (currentGoal as unknown as { target_amount: number })?.target_amount || 0,
+      );
       const isCompleting = targetAmt > 0 && saved + value >= targetAmt && saved < targetAmt;
 
       const { error } = await supabase
@@ -163,7 +188,14 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
       submitLabel="Add"
     >
       <Field label="Amount">
-        <Input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        <Input
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          required
+        />
       </Field>
     </FormDialog>
   );
@@ -179,17 +211,31 @@ function SavingsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Savings" description="Goals and how close you are." actions={<GoalForm />} />
+      <PageHeader
+        title="Savings"
+        description="Goals and how close you are."
+        actions={<GoalForm />}
+      />
 
       <section className="grid grid-cols-2 gap-3">
-        <StatCard label="Saved" value={saved} currency={currency} tone="positive" loading={goals.isLoading} />
+        <StatCard
+          label="Saved"
+          value={saved}
+          currency={currency}
+          tone="positive"
+          loading={goals.isLoading}
+        />
         <StatCard label="Target" value={target} currency={currency} loading={goals.isLoading} />
       </section>
 
       {goals.isLoading ? (
         <LoadingBlock />
       ) : rows.length === 0 ? (
-        <EmptyState title="No savings goals" description="Create a goal like Emergency fund or New phone." icon={PiggyBank} />
+        <EmptyState
+          title="No savings goals"
+          description="Create a goal like Emergency fund or New phone."
+          icon={PiggyBank}
+        />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {rows.map((g) => (
@@ -204,10 +250,14 @@ function SavingsPage() {
                 </span>
               </div>
               <p className="mt-2 text-sm tabular-nums text-muted-foreground">
-                {formatMoney(Number(g.saved_amount), currency)} / {formatMoney(Number(g.target_amount), currency)}
+                {formatMoney(Number(g.saved_amount), currency)} /{" "}
+                {formatMoney(Number(g.target_amount), currency)}
               </p>
               <div className="mt-2">
-                <ProgressBar percent={pct(Number(g.saved_amount), Number(g.target_amount))} tone="success" />
+                <ProgressBar
+                  percent={pct(Number(g.saved_amount), Number(g.target_amount))}
+                  tone="success"
+                />
               </div>
               <div className="mt-3 flex items-center gap-2">
                 <ContributeDialog goalId={g.id} goalName={g.name} saved={Number(g.saved_amount)} />

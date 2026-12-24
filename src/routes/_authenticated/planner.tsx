@@ -36,7 +36,10 @@ export const Route = createFileRoute("/_authenticated/planner")({
   head: () => ({
     meta: [
       { title: "Planner — In&out" },
-      { name: "description", content: "Plan your monthly budget limits and track your savings goals." },
+      {
+        name: "description",
+        content: "Plan your monthly budget limits and track your savings goals.",
+      },
       { property: "og:title", content: "Planner — In&out" },
       { property: "og:description", content: "Combined budgeting planner and savings goals." },
     ],
@@ -80,7 +83,8 @@ function EditGoalDialog({
     }
     const newSaved = Number(form.saved_amount || 0);
     const targetAmt = Number(form.target_amount);
-    const isCompleting = targetAmt > 0 && newSaved >= targetAmt && Number(goal.saved_amount || 0) < targetAmt;
+    const isCompleting =
+      targetAmt > 0 && newSaved >= targetAmt && Number(goal.saved_amount || 0) < targetAmt;
 
     await save.mutateAsync({
       id: goal.id,
@@ -114,7 +118,11 @@ function EditGoalDialog({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Goal Name">
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <Input
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            required
+          />
         </Field>
         <Field label="Target Amount">
           <Input
@@ -182,7 +190,11 @@ function NewGoalForm() {
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name">
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <Input
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            required
+          />
         </Field>
         <Field label="Target amount">
           <Input
@@ -207,7 +219,15 @@ function NewGoalForm() {
 }
 
 // Add Contributions / Money to Goals Dialog
-function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalName: string; saved: number }) {
+function ContributeDialog({
+  goalId,
+  goalName,
+  saved,
+}: {
+  goalId: string;
+  goalName: string;
+  saved: number;
+}) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -236,7 +256,9 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
         .select("target_amount, name")
         .eq("id", goalId)
         .single();
-      const targetAmt = Number((currentGoal as unknown as { target_amount: number })?.target_amount || 0);
+      const targetAmt = Number(
+        (currentGoal as unknown as { target_amount: number })?.target_amount || 0,
+      );
       const isCompleting = targetAmt > 0 && saved + value >= targetAmt && saved < targetAmt;
 
       const { error } = await supabase
@@ -283,7 +305,14 @@ function ContributeDialog({ goalId, goalName, saved }: { goalId: string; goalNam
       submitLabel="Add"
     >
       <Field label="Amount">
-        <Input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        <Input
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          required
+        />
       </Field>
     </FormDialog>
   );
@@ -363,7 +392,10 @@ function PlannerPage() {
         description="Unified financial budget limits and savings goals"
         actions={
           activeTab === "daily-plan" ? (
-            <DailyPlanSettings suggested={plan.suggestedLimit} suggestedByCategory={suggestedByCategory} />
+            <DailyPlanSettings
+              suggested={plan.suggestedLimit}
+              suggestedByCategory={suggestedByCategory}
+            />
           ) : (
             <NewGoalForm />
           )
@@ -374,7 +406,12 @@ function PlannerPage() {
       <section className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
         {activeTab === "daily-plan" ? (
           <>
-            <StatCard label="Daily Limit" value={plan.dailyLimit} currency={currency} loading={plan.loading} />
+            <StatCard
+              label="Daily Limit"
+              value={plan.dailyLimit}
+              currency={currency}
+              loading={plan.loading}
+            />
             <StatCard
               label="Spent Today"
               value={plan.todaySpent}
@@ -391,8 +428,19 @@ function PlannerPage() {
           </>
         ) : (
           <>
-            <StatCard label="Total Saved" value={totalSaved} currency={currency} tone="positive" loading={goals.isLoading} />
-            <StatCard label="Target Savings" value={totalTarget} currency={currency} loading={goals.isLoading} />
+            <StatCard
+              label="Total Saved"
+              value={totalSaved}
+              currency={currency}
+              tone="positive"
+              loading={goals.isLoading}
+            />
+            <StatCard
+              label="Target Savings"
+              value={totalTarget}
+              currency={currency}
+              loading={goals.isLoading}
+            />
             <StatCard
               label="Active Goals"
               value={goalRows.length}
@@ -406,10 +454,16 @@ function PlannerPage() {
       {/* Main Tabs structure */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-3 sm:space-y-4">
         <TabsList className="bg-muted/80 p-1 rounded-xl w-full sm:w-auto flex">
-          <TabsTrigger value="daily-plan" className="flex-1 sm:flex-initial rounded-lg px-2.5 sm:px-4 font-semibold text-[11px] sm:text-xs py-1.5 sm:py-2">
+          <TabsTrigger
+            value="daily-plan"
+            className="flex-1 sm:flex-initial rounded-lg px-2.5 sm:px-4 font-semibold text-[11px] sm:text-xs py-1.5 sm:py-2"
+          >
             Daily Plan
           </TabsTrigger>
-          <TabsTrigger value="savings-goals" className="flex-1 sm:flex-initial rounded-lg px-2.5 sm:px-4 font-semibold text-[11px] sm:text-xs py-1.5 sm:py-2">
+          <TabsTrigger
+            value="savings-goals"
+            className="flex-1 sm:flex-initial rounded-lg px-2.5 sm:px-4 font-semibold text-[11px] sm:text-xs py-1.5 sm:py-2"
+          >
             Savings Goals
           </TabsTrigger>
         </TabsList>
@@ -452,7 +506,9 @@ function PlannerPage() {
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground">Spent today</p>
+                      <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Spent today
+                      </p>
                       <p className="text-sm sm:text-lg font-bold tabular-nums">
                         {formatMoney(plan.todaySpent, currency)}
                       </p>
@@ -484,7 +540,10 @@ function PlannerPage() {
 
                 {plan.topCategory && (
                   <p className="mt-2.5 sm:mt-4 text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
-                    💡 You spend most on <span className="font-semibold text-foreground">{plan.topCategory.category}</span>{" "}
+                    💡 You spend most on{" "}
+                    <span className="font-semibold text-foreground">
+                      {plan.topCategory.category}
+                    </span>{" "}
                     ({Math.round(plan.topCategory.share * 100)}% of your spending).
                   </p>
                 )}
@@ -500,10 +559,15 @@ function PlannerPage() {
                     const percent = c.perDay ? Math.round((c.todaySpent / c.perDay) * 100) : 0;
                     const isOver = c.perDay > 0 && c.todaySpent > c.perDay;
                     return (
-                      <article key={c.category} className="card-surface p-3 sm:p-4 flex flex-col justify-between">
+                      <article
+                        key={c.category}
+                        className="card-surface p-3 sm:p-4 flex flex-col justify-between"
+                      >
                         <div>
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-semibold text-xs sm:text-sm truncate">{c.category}</p>
+                            <p className="font-semibold text-xs sm:text-sm truncate">
+                              {c.category}
+                            </p>
                             <span
                               className={`text-xs font-bold rounded-full px-2 py-0.5 uppercase tracking-wide shrink-0 ${
                                 isOver
@@ -522,12 +586,12 @@ function PlannerPage() {
                               <strong className="text-foreground text-sm font-semibold">
                                 {formatMoney(c.todaySpent, currency)}
                               </strong>
-                              {c.perDay === 0 ? " spent today" : ` / ${formatMoney(c.perDay, currency)} daily`}
+                              {c.perDay === 0
+                                ? " spent today"
+                                : ` / ${formatMoney(c.perDay, currency)} daily`}
                             </span>
                             {c.perDay > 0 && (
-                              <span className="font-medium text-foreground">
-                                {percent}%
-                              </span>
+                              <span className="font-medium text-foreground">{percent}%</span>
                             )}
                           </div>
 
@@ -607,24 +671,44 @@ function PlannerPage() {
                       <div className="flex items-center gap-2">
                         {!isPaid ? (
                           <>
-                            <ContributeDialog goalId={g.id} goalName={g.name} saved={Number(g.saved_amount)} />
-                            <Button size="sm" variant="outline" className="h-8 py-1 cursor-pointer" onClick={() => void handleMarkPaid(g)}>
+                            <ContributeDialog
+                              goalId={g.id}
+                              goalName={g.name}
+                              saved={Number(g.saved_amount)}
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 py-1 cursor-pointer"
+                              onClick={() => void handleMarkPaid(g)}
+                            >
                               Mark paid
                             </Button>
                           </>
                         ) : (
-                          <span className="text-xs text-success font-medium italic">Goal fully funded!</span>
+                          <span className="text-xs text-success font-medium italic">
+                            Goal fully funded!
+                          </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-1">
-                        <Button size="icon" variant="ghost" className="h-8 w-8 cursor-pointer" onClick={() => setEditingGoal(g)}>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 cursor-pointer"
+                          onClick={() => setEditingGoal(g)}
+                        >
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         <ConfirmDelete
                           onConfirm={() => delGoal.mutate(g.id)}
                           trigger={
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive cursor-pointer hover:bg-destructive/5 hover:text-destructive">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive cursor-pointer hover:bg-destructive/5 hover:text-destructive"
+                            >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           }
