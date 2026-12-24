@@ -8,11 +8,11 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/auth-client";
 
 function NotFoundComponent() {
   return (
@@ -113,15 +113,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "apple-touch-icon", href: "/icons/icon-192.svg" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      ...(import.meta.env["VITE_SUPABASE_URL"]
-        ? [
-            {
-              rel: "preconnect",
-              href: import.meta.env["VITE_SUPABASE_URL"] as string,
-              crossOrigin: "anonymous" as const,
-            },
-          ]
-        : []),
       {
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap",
@@ -151,29 +142,22 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const prevUserId = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
-    let currentUserId: string | null = null;
-    void supabase.auth.getSession().then(({ data }) => {
-      currentUserId = data.session?.user?.id ?? null;
-    });
-
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      const nextUserId = session?.user?.id ?? null;
-      if (event === "SIGNED_OUT") {
-        currentUserId = null;
-        queryClient.clear();
-        router.invalidate();
-        return;
-      }
-      if (event === "USER_UPDATED" || (event === "SIGNED_IN" && nextUserId !== currentUserId)) {
-        currentUserId = nextUserId;
-        router.invalidate();
-        queryClient.invalidateQueries();
-      }
-    });
-    return () => data.subscription.unsubscribe();
-  }, [router, queryClient]);
+    if (isPending) return;
+    const nextUserId = session?.user?.id ?? null;
+    if (prevUserId.current === undefined) {
+      prevUserId.current = nextUserId;
+      return;
+    }
+    if (prevUserId.current !== nextUserId) {
+      prevUserId.current = nextUserId;
+      queryClient.clear();
+      void router.invalidate();
+    }
+  }, [session?.user?.id, isPending, queryClient, router]);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;

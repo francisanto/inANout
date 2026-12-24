@@ -1,4 +1,4 @@
-const CACHE = "inanout-v2";
+const CACHE = "inanout-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/manifest.webmanifest"])));
@@ -17,15 +17,18 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  // Never intercept or cache cross-origin API calls (e.g. Supabase) or server endpoints.
   if (url.origin !== self.location.origin) return;
 
-  if (event.request.mode === "navigate") {
-    event.respondWith(fetch(event.request).catch(() => caches.match("/") ?? Response.error()));
+  // Never cache authentication, server functions, API endpoints, or HTML documents.
+  if (
+    event.request.mode === "navigate" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/_serverFn/")
+  ) {
     return;
   }
 
-  // Only cache static assets (icons, built JS/CSS, manifest).
+  // Cache only immutable/static public assets and manifest.
   if (
     !url.pathname.startsWith("/assets/") &&
     !url.pathname.startsWith("/icons/") &&
