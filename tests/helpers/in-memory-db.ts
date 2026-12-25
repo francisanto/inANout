@@ -1,6 +1,18 @@
-import type { Db } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 
 type Doc = Record<string, unknown>;
+
+function cloneValue<T>(v: T): T {
+  if (v === null || v === undefined || typeof v !== "object") return v;
+  if (v instanceof Date) return new Date(v.getTime()) as T;
+  if (v instanceof ObjectId) return new ObjectId(v.toHexString()) as T;
+  if (Array.isArray(v)) return v.map((item) => cloneValue(item)) as T;
+  const out: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    out[k] = cloneValue(val);
+  }
+  return out as T;
+}
 
 function equalsValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -37,6 +49,10 @@ function matchesFilter(doc: Doc, filter: Doc): boolean {
         return false;
       }
       if ("$eq" in opObj && !equalsValue(val, opObj["$eq"])) return false;
+      if ("$gt" in opObj && !(Number(val) > Number(opObj["$gt"]))) return false;
+      if ("$gte" in opObj && !(Number(val) >= Number(opObj["$gte"]))) return false;
+      if ("$lt" in opObj && !(Number(val) < Number(opObj["$lt"]))) return false;
+      if ("$lte" in opObj && !(Number(val) <= Number(opObj["$lte"]))) return false;
       if (Object.keys(opObj).some((k) => !k.startsWith("$")) && !equalsValue(val, cond)) {
         return false;
       }
@@ -96,10 +112,10 @@ export function createInMemoryDb(): {
         },
         async findOne(filter: Doc) {
           const found = rows.find((r) => matchesFilter(r, filter));
-          return found ? structuredClone(found) : null;
+          return found ? cloneValue(found) : null;
         },
         find(filter: Doc = {}) {
-          let result = rows.filter((r) => matchesFilter(r, filter)).map((r) => structuredClone(r));
+          let result = rows.filter((r) => matchesFilter(r, filter)).map((r) => cloneValue(r));
           const cursor = {
             sort(sortSpec: Record<string, 1 | -1>) {
               const entries = Object.entries(sortSpec);
@@ -129,10 +145,39 @@ export function createInMemoryDb(): {
           return cursor;
         },
         aggregate(pipeline: Array<Record<string, unknown>>) {
-          let result = rows.map((r) => structuredClone(r));
+          let result = rows.map((r) => cloneValue(r));
           for (const stage of pipeline) {
             if ("$match" in stage && stage["$match"] && typeof stage["$match"] === "object") {
               result = result.filter((r) => matchesFilter(r, stage["$match"] as Doc));
+            } else if (
+              "$lookup" in stage &&
+              stage["$lookup"] &&
+              typeof stage["$lookup"] === "object"
+            ) {
+              const lk = stage["$lookup"] as {
+                from: string;
+                localField: string;
+                foreignField: string;
+                as: string;
+              };
+              const foreignRows = getRows(lk.from);
+              result = result.map((r) => ({
+                ...r,
+                [lk.as]: foreignRows
+                  .filter((fr) => equalsValue(fr[lk.foreignField], r[lk.localField]))
+                  .map((fr) => cloneValue(fr)),
+              }));
+            } else if (
+              "$unwind" in stage &&
+              stage["$unwind"] &&
+              typeof stage["$unwind"] === "object"
+            ) {
+              const uw = stage["$unwind"] as { path: string };
+              const field = uw.path.startsWith("$") ? uw.path.slice(1) : uw.path;
+              result = result.map((r) => ({
+                ...r,
+                [field]: Array.isArray(r[field]) ? (r[field][0] ?? null) : r[field],
+              }));
             } else if ("$sort" in stage && stage["$sort"] && typeof stage["$sort"] === "object") {
               const entries = Object.entries(stage["$sort"] as Record<string, 1 | -1>);
               result.sort((a, b) => {
@@ -157,7 +202,7 @@ export function createInMemoryDb(): {
           };
         },
         async insertOne(doc: Doc) {
-          rows.push(structuredClone(doc));
+          rows.push(cloneValue(doc));
           return { acknowledged: true, insertedId: doc["_id"] };
         },
         async updateOne(filter: Doc, update: Doc, options?: { upsert?: boolean }) {
@@ -176,11 +221,16 @@ export function createInMemoryDb(): {
           rows[idx] = updated;
           return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
         },
-        async findOneAndUpdate(filter: Doc, update: Doc) {
+        async findOneAndUpdate(
+          filter: Doc,
+          update: Doc,
+          options?: { includeResultMetadata?: boolean },
+        ) {
           const idx = rows.findIndex((r) => matchesFilter(r, filter));
-          if (idx === -1) return null;
+          if (idx === -1) return options?.includeResultMetadata ? { value: null } : null;
           rows[idx] = applyUpdate(rows[idx]!, update, false);
-          return structuredClone(rows[idx]!);
+          const copy = cloneValue(rows[idx]!);
+          return options?.includeResultMetadata ? { value: copy } : copy;
         },
         async deleteOne(filter: Doc) {
           const idx = rows.findIndex((r) => matchesFilter(r, filter));

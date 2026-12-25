@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe("Environment, Better Auth, Google OAuth, rate limiting & finance helpers", () => {
-  it("validates required MONGODB_URI and AUTH_SECRET rules", () => {
+  it("validates required MONGODB_URI and enforces AUTH_SECRET in production and on Vercel", () => {
     delete process.env["MONGODB_URI"];
     expect(() => getServerEnv()).toThrow(/MONGODB_URI/);
 
@@ -24,6 +24,12 @@ describe("Environment, Better Auth, Google OAuth, rate limiting & finance helper
     process.env["MONGODB_URI"] = "mongodb+srv://user:pass@cluster.example.net/inanout";
     process.env["NODE_ENV"] = "production";
     process.env["AUTH_SECRET"] = "too-short";
+    expect(() => getServerEnv()).toThrow(/AUTH_SECRET/);
+
+    // Even if NODE_ENV is non-production, Vercel deployments must reject missing AUTH_SECRET
+    process.env["NODE_ENV"] = "development";
+    process.env["VERCEL"] = "1";
+    delete process.env["AUTH_SECRET"];
     expect(() => getServerEnv()).toThrow(/AUTH_SECRET/);
 
     process.env["AUTH_SECRET"] = "a_very_secure_32_plus_char_secret_key_for_prod";
@@ -42,6 +48,8 @@ describe("Environment, Better Auth, Google OAuth, rate limiting & finance helper
   it("enables Google OAuth only when both client ID and secret are configured", () => {
     process.env["MONGODB_URI"] = "mongodb://localhost:27017/inanout";
     process.env["NODE_ENV"] = "development";
+    delete process.env["VERCEL"];
+    delete process.env["VERCEL_ENV"];
     process.env["GOOGLE_CLIENT_ID"] = "client-id.apps.googleusercontent.com";
     delete process.env["GOOGLE_CLIENT_SECRET"];
     expect(isGoogleOAuthConfigured()).toBe(false);
@@ -76,6 +84,8 @@ describe("Environment, Better Auth, Google OAuth, rate limiting & finance helper
   it("rejects unauthenticated requests via server-side session verification", async () => {
     process.env["MONGODB_URI"] = "mongodb://localhost:27017/inanout";
     process.env["NODE_ENV"] = "development";
+    delete process.env["VERCEL"];
+    delete process.env["VERCEL_ENV"];
     process.env["AUTH_SECRET"] = "test_secret_at_least_32_characters_long_1234";
     process.env["APP_URL"] = "http://localhost:3000";
 
@@ -85,18 +95,17 @@ describe("Environment, Better Auth, Google OAuth, rate limiting & finance helper
     expect(unauthenticatedSession).toBeNull();
   });
 
-  it("registers, signs in with HttpOnly cookies, and initiates Google OAuth with state & PKCE", async () => {
+  it("preserves email/password registration, sign-in, session cookie, and sign-out", async () => {
     process.env["MONGODB_URI"] = "mongodb://localhost:27017/inanout";
     process.env["NODE_ENV"] = "development";
+    delete process.env["VERCEL"];
+    delete process.env["VERCEL_ENV"];
     process.env["AUTH_SECRET"] = "test_secret_at_least_32_characters_long_1234";
     process.env["APP_URL"] = "http://localhost:3000";
-    process.env["GOOGLE_CLIENT_ID"] = "test-google-client-id.apps.googleusercontent.com";
-    process.env["GOOGLE_CLIENT_SECRET"] = "test-google-client-secret";
 
     const { db, collections } = createInMemoryDb();
     const auth = buildAuthInstance(db);
 
-    // 1. Email/password registration seeds default user profile/categories/account/reminders
     const signUpRes = await auth.handler(
       new Request("http://localhost:3000/api/auth/sign-up/email", {
         method: "POST",
@@ -119,45 +128,212 @@ describe("Environment, Better Auth, Google OAuth, rate limiting & finance helper
     expect(collections.get("profiles")?.length).toBe(1);
     expect(collections.get("accounts")?.length).toBe(1);
 
-    // 2. Session verification with the issued cookies succeeds
     const cookieHeader = setCookies.map((c) => c.split(";")[0]).join("; ");
-    const session = await auth.api.getSession({
-      headers: new Headers({ cookie: cookieHeader }),
-    });
-    expect(session?.user?.email).toBe("alice@example.com");
+    const sessionRes = await auth.handler(
+      new Request("http://localhost:3000/api/auth/get-session", {
+        method: "GET",
+        headers: { cookie: cookieHeader },
+      }),
+    );
+    expect(sessionRes.status).toBe(200);
+    const sessionJson = (await sessionRes.json()) as { user?: { email?: string } } | null;
+    expect(sessionJson?.user?.email).toBe("alice@example.com");
 
-    // 3. Google OAuth initiation issues state + S256 PKCE challenge + correct callback URI
+    const signOutRes = await auth.handler(
+      new Request("http://localhost:3000/api/auth/sign-out", {
+        method: "POST",
+        headers: {
+          cookie: cookieHeader,
+          origin: "http://localhost:3000",
+        },
+      }),
+    );
+    expect(signOutRes.status).toBe(200);
+    expect(collections.get("session")?.length).toBe(0);
+  });
+
+  it("completes Google OAuth callback, persists DB records, issues Secure cookies, verifies /get-session, and handles sign-out", async () => {
+    process.env["MONGODB_URI"] = "mongodb://localhost:27017/inanout";
+    process.env["NODE_ENV"] = "production";
+    process.env["VERCEL"] = "1";
+    process.env["AUTH_SECRET"] = "prod_secret_at_least_32_characters_long_1234";
+    process.env["APP_URL"] = "https://inanout.vercel.app";
+    process.env["GOOGLE_CLIENT_ID"] = "test-google-client-id.apps.googleusercontent.com";
+    process.env["GOOGLE_CLIENT_SECRET"] = "test-google-client-secret";
+
+    const origFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+      const target = String(url);
+      if (target.includes("oauth2.googleapis.com/token")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "mock-google-access-token",
+            token_type: "Bearer",
+            expires_in: 3600,
+            id_token:
+              "hdr." +
+              Buffer.from(
+                JSON.stringify({
+                  sub: "google-user-42",
+                  email: "bob@gmail.com",
+                  email_verified: true,
+                  name: "Bob",
+                }),
+              ).toString("base64url") +
+              ".sig",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (target.includes("googleapis.com/oauth2")) {
+        return new Response(
+          JSON.stringify({
+            sub: "google-user-42",
+            email: "bob@gmail.com",
+            email_verified: true,
+            name: "Bob",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return origFetch(url, init);
+    });
+
+    const { db, collections } = createInMemoryDb();
+    const auth = buildAuthInstance(db);
+
+    // 1. Initiate Google OAuth with relative callbackURL/errorCallbackURL
     const oauthRes = await auth.handler(
-      new Request("http://localhost:3000/api/auth/sign-in/social", {
+      new Request("https://inanout.vercel.app/api/auth/sign-in/social", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          origin: "http://localhost:3000",
+          origin: "https://inanout.vercel.app",
+          "x-vercel-forwarded-for": "203.0.113.10",
         },
         body: JSON.stringify({
           provider: "google",
-          callbackURL: "http://localhost:3000/dashboard",
+          callbackURL: "/dashboard",
+          errorCallbackURL: "/auth",
         }),
       }),
     );
     expect(oauthRes.status).toBe(200);
     const oauthJson = (await oauthRes.json()) as { url?: string; redirect?: boolean };
     expect(oauthJson.redirect).toBe(true);
-    expect(oauthJson.url).toBeTruthy();
-
     const googleUrl = new URL(oauthJson.url!);
-    expect(googleUrl.origin).toBe("https://accounts.google.com");
-    expect(googleUrl.searchParams.get("client_id")).toBe(
-      "test-google-client-id.apps.googleusercontent.com",
-    );
+    const state = googleUrl.searchParams.get("state");
+    expect(state).toBeTruthy();
     expect(googleUrl.searchParams.get("redirect_uri")).toBe(
-      "http://localhost:3000/api/auth/callback/google",
+      "https://inanout.vercel.app/api/auth/callback/google",
     );
-    expect(googleUrl.searchParams.get("state")).toBeTruthy();
-    expect(googleUrl.searchParams.get("code_challenge")).toBeTruthy();
     expect(googleUrl.searchParams.get("code_challenge_method")).toBe("S256");
-    // Client secret must never appear in OAuth URL
     expect(oauthJson.url).not.toContain("test-google-client-secret");
+
+    const stateCookie = oauthRes.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    expect(stateCookie).toContain("__Secure-better-auth.state=");
+
+    // 2. Simulate Google OAuth callback
+    const callbackRes = await auth.handler(
+      new Request(
+        `https://inanout.vercel.app/api/auth/callback/google?code=mock_code&state=${state}`,
+        {
+          method: "GET",
+          headers: {
+            cookie: stateCookie,
+            "x-vercel-forwarded-for": "203.0.113.10",
+          },
+        },
+      ),
+    );
+    expect(callbackRes.status).toBe(302);
+    expect(callbackRes.headers.get("location")).toBe("/dashboard");
+
+    const callbackCookies = callbackRes.headers.getSetCookie();
+    const sessionTokenCookie = callbackCookies.find((c) =>
+      c.startsWith("__Secure-better-auth.session_token="),
+    );
+    const sessionDataCookie = callbackCookies.find((c) =>
+      c.startsWith("__Secure-better-auth.session_data="),
+    );
+    expect(sessionTokenCookie).toBeTruthy();
+    expect(sessionDataCookie).toBeTruthy();
+    expect(sessionTokenCookie?.toLowerCase()).toContain("httponly");
+    expect(sessionTokenCookie?.toLowerCase()).toContain("secure");
+    expect(sessionTokenCookie?.toLowerCase()).toContain("samesite=lax");
+
+    // Verify MongoDB user, account, session, and seeded defaults
+    expect(collections.get("user")?.length).toBe(1);
+    expect(collections.get("account")?.length).toBe(1);
+    expect(collections.get("session")?.length).toBe(1);
+    expect(collections.get("profiles")?.length).toBe(1);
+
+    // 3. Verify /api/auth/get-session returns authenticated user with cookies (and on refresh)
+    const activeCookies = callbackCookies
+      .filter((c) => !c.includes("Max-Age=0"))
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const getSessionRes = await auth.handler(
+      new Request("https://inanout.vercel.app/api/auth/get-session", {
+        method: "GET",
+        headers: {
+          cookie: activeCookies,
+          "x-vercel-forwarded-for": "203.0.113.10",
+        },
+      }),
+    );
+    expect(getSessionRes.status).toBe(200);
+    const sessionBody = (await getSessionRes.json()) as {
+      user?: { email?: string };
+      session?: { token?: string };
+    } | null;
+    expect(sessionBody?.user?.email).toBe("bob@gmail.com");
+    expect(sessionBody?.session?.token).toBeTruthy();
+
+    // 4. Verify /api/auth/get-session also works without cookie cache (DB session fallback)
+    const tokenOnlyCookie = sessionTokenCookie!.split(";")[0]!;
+    const dbFallbackSessionRes = await auth.handler(
+      new Request("https://inanout.vercel.app/api/auth/get-session", {
+        method: "GET",
+        headers: {
+          cookie: tokenOnlyCookie,
+          "x-vercel-forwarded-for": "203.0.113.10",
+        },
+      }),
+    );
+    expect(dbFallbackSessionRes.status).toBe(200);
+    const dbFallbackBody = (await dbFallbackSessionRes.json()) as {
+      user?: { email?: string };
+    } | null;
+    expect(dbFallbackBody?.user?.email).toBe("bob@gmail.com");
+
+    // 5. Verify sign-out invalidates the session
+    const signOutRes = await auth.handler(
+      new Request("https://inanout.vercel.app/api/auth/sign-out", {
+        method: "POST",
+        headers: {
+          cookie: activeCookies,
+          origin: "https://inanout.vercel.app",
+          "x-vercel-forwarded-for": "203.0.113.10",
+        },
+      }),
+    );
+    expect(signOutRes.status).toBe(200);
+    expect(collections.get("session")?.length).toBe(0);
+
+    const postSignOutSessionRes = await auth.handler(
+      new Request("https://inanout.vercel.app/api/auth/get-session", {
+        method: "GET",
+        headers: {
+          cookie: tokenOnlyCookie,
+          "x-vercel-forwarded-for": "203.0.113.10",
+        },
+      }),
+    );
+    expect(await postSignOutSessionRes.json()).toBeNull();
   });
 
   it("verifies finance calculation helpers", () => {
