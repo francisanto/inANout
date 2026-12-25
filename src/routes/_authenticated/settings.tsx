@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   Bell,
   CreditCard,
+  Link2,
   LogOut,
   Pencil,
   Plus,
@@ -14,7 +15,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getAuthCapabilitiesFn } from "@/server/auth.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -569,6 +571,69 @@ function InstallAppCard() {
   );
 }
 
+function GoogleLinkRow() {
+  const [busy, setBusy] = useState(false);
+  const { data: capabilities } = useQuery({
+    queryKey: ["auth", "capabilities"],
+    queryFn: () => getAuthCapabilitiesFn(),
+    staleTime: 5 * 60_000,
+  });
+  const { data: accounts, isLoading } = useQuery({
+    queryKey: ["auth", "linked-accounts"],
+    queryFn: async () => {
+      const res = await authClient.listAccounts();
+      return res.data ?? [];
+    },
+    staleTime: 60_000,
+  });
+
+  if (!capabilities?.googleEnabled) return null;
+
+  const googleLinked = (accounts ?? []).some((a) => a.providerId === "google");
+
+  const linkGoogle = async () => {
+    setBusy(true);
+    const { error } = await authClient.linkSocial({
+      provider: "google",
+      callbackURL: "/settings",
+    });
+    if (error) {
+      setBusy(false);
+      toast.error(error.message || "Could not link Google account.");
+    }
+  };
+
+  return (
+    <SettingRow
+      icon={Link2}
+      title="Google sign-in"
+      subtitle={
+        isLoading
+          ? "Checking connected accounts..."
+          : googleLinked
+            ? "Connected — you can sign in with Google"
+            : "Not connected — link Google for one-tap sign-in"
+      }
+      action={
+        googleLinked ? (
+          <span className="rounded-full bg-success/15 px-2.5 py-1 text-xs font-medium text-success">
+            Connected
+          </span>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || isLoading}
+            onClick={() => void linkGoogle()}
+          >
+            Link Google
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 function SettingsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -618,6 +683,7 @@ function SettingsPage() {
               subtitle={`${enabledCount} reminder${enabledCount === 1 ? "" : "s"} on`}
               action={<RemindersDialog />}
             />
+            <GoogleLinkRow />
           </>
         )}
       </section>

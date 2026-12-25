@@ -48,6 +48,7 @@ function AuthPage() {
   const [mode, setMode] = useState("signin");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", fullName: "" });
+  const [bannerError, setBannerError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!oauthError) return;
@@ -55,11 +56,14 @@ function AuthPage() {
       state_mismatch:
         "Google sign-in session expired or domain mismatch occurred. Please try again.",
       account_not_linked:
-        "An account with this email already exists. Sign in with your password first.",
+        "An account with this email already exists. Sign in with your email and password, then link Google in Settings.",
       access_denied: "Google sign-in was cancelled.",
       unable_to_create_user: "Could not finish creating your account. Please try again.",
     };
-    toast.error(messages[oauthError] ?? oauthErrorDescription ?? "Google sign-in failed.");
+    const msg = messages[oauthError] ?? oauthErrorDescription ?? "Google sign-in failed.";
+    setBannerError(msg);
+    toast.error(msg);
+    window.history.replaceState({}, "", "/auth");
   }, [oauthError, oauthErrorDescription]);
 
   const signIn = async () => {
@@ -156,6 +160,11 @@ function AuthPage() {
             </span>
             <BrandMark />
           </div>
+          {bannerError ? (
+            <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {bannerError}
+            </div>
+          ) : null}
           <Tabs value={mode} onValueChange={setMode}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="signin">Sign in</TabsTrigger>
