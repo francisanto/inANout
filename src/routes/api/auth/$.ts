@@ -8,6 +8,29 @@ const SENSITIVE_AUTH_PATHS = [
   "/reset-password",
 ];
 
+function extractCookieNames(headerValue: string | null): string[] {
+  if (!headerValue) return [];
+  return headerValue
+    .split(";")
+    .map((part) => part.trim().split("=")[0]?.trim() ?? "")
+    .filter((name) => name.includes("better-auth"));
+}
+
+function extractSetCookieNames(headers: Headers): string[] {
+  const raw = typeof headers.getSetCookie === "function" ? headers.getSetCookie() : [];
+  return raw.map((entry) => entry.split("=")[0]?.trim() ?? "").filter(Boolean);
+}
+
+function safeRedirectTarget(locationHeader: string | null): string | null {
+  if (!locationHeader) return null;
+  try {
+    const parsed = new URL(locationHeader, "http://localhost");
+    return `${parsed.origin === "http://localhost" ? "" : parsed.origin}${parsed.pathname}`;
+  } catch {
+    return null;
+  }
+}
+
 async function handleAuthRequest(request: Request): Promise<Response> {
   try {
     const { getAuth } = await import("@/server/auth.server");
@@ -39,7 +62,24 @@ async function handleAuthRequest(request: Request): Promise<Response> {
     }
 
     const auth = await getAuth();
-    return await auth.handler(request);
+    const response = await auth.handler(request);
+
+    if (
+      url.pathname.includes("/callback/") ||
+      url.pathname.endsWith("/get-session") ||
+      url.pathname.endsWith("/sign-in/social")
+    ) {
+      console.info("[auth] request completed", {
+        path: url.pathname,
+        host: url.host,
+        status: response.status,
+        redirectTarget: safeRedirectTarget(response.headers.get("location")),
+        reqAuthCookies: extractCookieNames(request.headers.get("cookie")),
+        resSetCookies: extractSetCookieNames(response.headers),
+      });
+    }
+
+    return response;
   } catch (error) {
     console.error(
       "[auth] Handler error:",

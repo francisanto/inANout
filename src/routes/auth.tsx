@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Loader2, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,14 @@ import { Field } from "@/components/kit";
 import { BrandMark } from "@/components/app-shell";
 
 export const Route = createFileRoute("/auth")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { error?: string; error_description?: string } => ({
+    ...(typeof search["error"] === "string" ? { error: search["error"] } : {}),
+    ...(typeof search["error_description"] === "string"
+      ? { error_description: search["error_description"] }
+      : {}),
+  }),
   beforeLoad: async () => {
     const session = await getSessionFn();
     if (session?.user) throw redirect({ to: "/dashboard" });
@@ -36,9 +44,23 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const navigate = useNavigate();
   const { googleEnabled } = Route.useLoaderData();
+  const { error: oauthError, error_description: oauthErrorDescription } = Route.useSearch();
   const [mode, setMode] = useState("signin");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", fullName: "" });
+
+  useEffect(() => {
+    if (!oauthError) return;
+    const messages: Record<string, string> = {
+      state_mismatch:
+        "Google sign-in session expired or domain mismatch occurred. Please try again.",
+      account_not_linked:
+        "An account with this email already exists. Sign in with your password first.",
+      access_denied: "Google sign-in was cancelled.",
+      unable_to_create_user: "Could not finish creating your account. Please try again.",
+    };
+    toast.error(messages[oauthError] ?? oauthErrorDescription ?? "Google sign-in failed.");
+  }, [oauthError, oauthErrorDescription]);
 
   const signIn = async () => {
     setBusy(true);
@@ -81,7 +103,8 @@ function AuthPage() {
     setBusy(true);
     const { error } = await authClient.signIn.social({
       provider: "google",
-      callbackURL: `${window.location.origin}/dashboard`,
+      callbackURL: "/dashboard",
+      errorCallbackURL: "/auth",
     });
     if (error) {
       setBusy(false);

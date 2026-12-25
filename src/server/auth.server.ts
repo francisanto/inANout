@@ -87,8 +87,14 @@ export function buildAuthInstance(db: Db, client?: MongoClient) {
         strategy: "compact",
       },
     },
+    onAPIError: {
+      errorURL: "/auth",
+    },
     advanced: {
-      useSecureCookies: env.isProduction,
+      useSecureCookies: env.appUrl.startsWith("https://"),
+      ipAddress: {
+        ipAddressHeaders: ["x-vercel-forwarded-for", "x-real-ip"],
+      },
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: "lax",
@@ -98,18 +104,25 @@ export function buildAuthInstance(db: Db, client?: MongoClient) {
     rateLimit: {
       enabled: true,
       window: 60,
-      max: 30,
+      max: 60,
       storage: "database",
     },
     databaseHooks: {
       user: {
         create: {
           after: async (user) => {
-            await seedUserDefaults(db, {
-              userId: user.id,
-              email: user.email,
-              fullName: user.name,
-            });
+            try {
+              await seedUserDefaults(db, {
+                userId: user.id,
+                email: user.email,
+                fullName: user.name,
+              });
+            } catch (err) {
+              console.error(
+                "[auth] Failed to seed default records for new user:",
+                err instanceof Error ? err.message : "unknown error",
+              );
+            }
           },
         },
       },

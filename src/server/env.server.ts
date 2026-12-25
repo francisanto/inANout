@@ -44,7 +44,8 @@ function extractDbNameFromUri(uri: string): string | undefined {
 }
 
 export function getServerEnv(): ServerEnv {
-  const isProduction = process.env["NODE_ENV"] === "production";
+  const isVercel = Boolean(process.env["VERCEL"] || process.env["VERCEL_ENV"]);
+  const isProduction = process.env["NODE_ENV"] === "production" || isVercel;
 
   const mongodbUri = (process.env["MONGODB_URI"] ?? "").trim();
   if (!mongodbUri) {
