@@ -32,9 +32,8 @@ dist-ssr
 *.sw?
 # Environment variables and secrets
 .env
-.env.*
-!.env.example
-!.env.template
+.env.example
+
 
 # Cloudflare environment variables
 .dev.vars
